@@ -1,0 +1,323 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>カスタムレジ - バックアップ対応版</title>
+    <style>
+        :root { --primary: #4a90e2; --success: #4caf50; --danger: #e53935; }
+        body { font-family: sans-serif; margin: 0; padding: 10px; background: #f0f2f5; color: #333; }
+        .container { max-width: 700px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .tab-menu { display: flex; gap: 5px; margin-bottom: 20px; }
+        .tab-menu button { flex: 1; padding: 15px 5px; cursor: pointer; border: 1px solid #ccc; border-radius: 8px; font-weight: bold; background: #eee; }
+        .tab-menu button.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .page { display: none; }
+        .page.active { display: block; }
+        .product-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .product-btn { padding: 25px 10px; cursor: pointer; border: none; border-radius: 12px; font-weight: bold; font-size: 1.1rem; color: white; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); }
+        .cart-area { background: #f9f9f9; padding: 15px; border-radius: 12px; border: 1px solid #ddd; }
+        .total-row { font-size: 2.2rem; font-weight: bold; text-align: right; color: var(--danger); margin-bottom: 10px; }
+        .quick-pay-grid { display: flex; gap: 10px; margin-bottom: 10px; }
+        .quick-btn { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; background: white; cursor: pointer; font-weight: bold; font-size: 0.9rem; }
+        .input-box { width: 100%; padding: 12px; font-size: 1.5rem; text-align: right; border: 2px solid #ccc; border-radius: 8px; box-sizing: border-box; margin-bottom: 10px; }
+        .btn-pay { width: 100%; padding: 18px; background: var(--success); color: white; border: none; border-radius: 10px; font-size: 1.4rem; cursor: pointer; font-weight: bold; }
+        .master-item { background: #fff; border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 10px; }
+        .color-selector { display: flex; gap: 10px; margin-top: 10px; align-items: center; }
+        .color-dot { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+        .color-dot.active { border-color: #333; transform: scale(1.1); }
+        .bg-blue { background-color: #4a90e2; }
+        .bg-green { background-color: #4caf50; }
+        .bg-orange { background-color: #ff9800; }
+        .bg-pink { background-color: #e91e63; }
+        .bg-purple { background-color: #9c27b0; }
+        .bg-gray { background-color: #607d8b; }
+        .history-card { background: white; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; border-radius: 8px; border-left: 5px solid var(--primary); position: relative; }
+        .del-history-btn { position: absolute; right: 10px; top: 10px; background: #ffeded; color: #e53935; border: 1px solid #e53935; padding: 2px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
+        .daily-card { background: white; border: 1px solid #ddd; padding: 15px; border-radius: 10px; margin-bottom: 15px; }
+        .daily-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 8px; margin-bottom: 10px; font-weight: bold; }
+        .daily-item { display: flex; justify-content: space-between; font-size: 0.9rem; color: #555; padding: 2px 0; }
+        .move-btn { background: #eee; border: 1px solid #ccc; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+        /* バックアップ用スタイル */
+        .backup-area { background: #fefefe; border: 2px dashed #ccc; padding: 15px; border-radius: 10px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+
+<div class="container">
+    <div class="tab-menu">
+        <button id="btn-reg" class="active" onclick="showPage('reg')">レジ</button>
+        <button id="btn-sum" onclick="showPage('sum')">売上詳細</button>
+        <button id="btn-adm" onclick="showPage('adm')">設定</button>
+    </div>
+
+
+    <div id="page-reg" class="page active">
+        <div id="product-list" class="product-grid"></div>
+        <div class="cart-area">
+            <div id="cart-items" style="font-size: 0.9rem; color: #666; margin-bottom: 5px;"></div>
+            <div class="total-row">合計: <span id="total-price">0</span>円</div>
+            <div class="quick-pay-grid">
+                <button class="quick-btn" onclick="setCash(1000)">1,000円</button>
+                <button class="quick-btn" onclick="setCash(5000)">5,000円</button>
+                <button class="quick-btn" onclick="setCash(10000)">10,000円</button>
+            </div>
+            <input type="number" id="cash" class="input-box" placeholder="0" oninput="calc()">
+            <div style="font-size:1.5rem; text-align:right; color:var(--success); font-weight:bold; margin-bottom: 10px;">お釣り: <span id="change">0</span>円</div>
+            <button class="btn-pay" onclick="pay()">会計確定</button>
+            <button onclick="clearCart()" style="width:100%; margin-top:10px; background:none; border:none; color:#999; cursor:pointer;">クリア</button>
+        </div>
+    </div>
+
+
+    <div id="page-sum" class="page">
+        <h3>📅 売上詳細</h3>
+        <div id="daily-details"></div>
+        <button id="load-more-btn" style="width:100%; padding:10px; display:none;" onclick="toggleOldData()">過去のデータを見る</button>
+        <div id="old-daily-details" style="display:none;"></div>
+        <h3 style="margin-top:20px;">📝 履歴（最新10件）</h3>
+        <div id="history-log"></div>
+    </div>
+
+
+    <div id="page-adm" class="page">
+        <h3>📦 商品の登録</h3>
+        <div class="master-item" style="background:#f0f7ff;">
+            <input type="text" id="p-name" placeholder="商品名" class="input-box" style="font-size: 1rem; text-align: left;">
+            <input type="number" id="p-price" placeholder="価格" class="input-box" style="font-size: 1rem; text-align: left;">
+            <button class="btn-pay" style="background:var(--primary); font-size:1rem; padding:10px;" onclick="addItem()">追加</button>
+        </div>
+        <div id="master-list"></div>
+        
+        <hr>
+        
+        <div class="backup-area">
+            <h4>📲 データの同期・バックアップ</h4>
+            <p style="font-size:0.8rem; color:#666;">この文字をコピーして、別の端末で貼り付けるとデータを移せます。</p>
+            <textarea id="backup-text" style="width:100%; height:80px; font-size:0.7rem; color:#999;" placeholder="ここにデータが表示されます"></textarea>
+            <div style="display:flex; gap:10px; margin-top:10px;">
+                <button onclick="copyBackup()" style="flex:1; padding:10px; background:var(--primary); color:white; border:none; border-radius:5px; cursor:pointer;">① コピーする</button>
+                <button onclick="applyBackup()" style="flex:1; padding:10px; background:var(--success); color:white; border:none; border-radius:5px; cursor:pointer;">② 復元する</button>
+            </div>
+        </div>
+
+
+        <hr style="margin-top:30px;">
+        <button onclick="if(confirm('全てのデータを消去しますか？')){localStorage.clear();location.reload();}" style="color:red; cursor:pointer; background:none; border:none; width:100%; text-align:center;">⚠️ データを完全に初期化する</button>
+    </div>
+</div>
+
+
+<script>
+    let products = [];
+    let sales = [];
+    
+    // データ読み込み
+    function loadData() {
+        try {
+            products = JSON.parse(localStorage.getItem('pos_v5_p')) || [];
+            sales = JSON.parse(localStorage.getItem('pos_v5_s')) || [];
+            sales = sales.map(s => s.id ? s : {...s, id: Math.random()});
+        } catch (e) {
+            console.error("Data error", e);
+        }
+    }
+
+
+    let cart = [];
+    let showAllHistory = false;
+    const colorList = ['bg-blue', 'bg-green', 'bg-orange', 'bg-pink', 'bg-purple', 'bg-gray'];
+
+
+    function showPage(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-menu button').forEach(b => b.classList.remove('active'));
+        document.getElementById('page-' + id).classList.add('active');
+        document.getElementById('btn-' + id).classList.add('active');
+        render();
+    }
+
+
+    function addItem() {
+        const n = document.getElementById('p-name').value;
+        const p = parseInt(document.getElementById('p-price').value);
+        if(!n || isNaN(p)) return;
+        products.push({name:n, price:p, color:'bg-blue'});
+        saveAndRender();
+        document.getElementById('p-name').value = "";
+        document.getElementById('p-price').value = "";
+    }
+
+
+    function moveItem(index, direction) {
+        if(direction === -1 && index > 0) {
+            [products[index-1], products[index]] = [products[index], products[index-1]];
+        } else if(direction === 1 && index < products.length - 1) {
+            [products[index+1], products[index]] = [products[index], products[index+1]];
+        }
+        saveAndRender();
+    }
+
+
+    function saveAndRender() {
+        localStorage.setItem('pos_v5_p', JSON.stringify(products));
+        localStorage.setItem('pos_v5_s', JSON.stringify(sales));
+        
+        // バックアップ用テキストエリアを更新
+        const backupData = { p: products, s: sales };
+        const el = document.getElementById('backup-text');
+        if(el) el.value = JSON.stringify(backupData);
+        
+        render();
+    }
+
+
+    // バックアップをコピー
+    function copyBackup() {
+        const el = document.getElementById('backup-text');
+        el.select();
+        document.execCommand('copy');
+        alert("データをコピーしました！LINEやメールで別のスマホに送ってください。");
+    }
+
+
+    // バックアップを適用
+    function applyBackup() {
+        const val = document.getElementById('backup-text').value;
+        if(!val) return alert("データが入力されていません。");
+        if(!confirm("現在のデータが上書きされます。よろしいですか？")) return;
+        try {
+            const data = JSON.parse(val);
+            if(data.p) products = data.p;
+            if(data.s) sales = data.s;
+            saveAndRender();
+            alert("復元完了しました！");
+            location.reload();
+        } catch(e) {
+            alert("データの形式が正しくありません。");
+        }
+    }
+
+
+    function setCash(amount) {
+        document.getElementById('cash').value = amount;
+        calc();
+    }
+
+
+    function clearCart() { cart = []; render(); }
+
+
+    function pay() {
+        const total = cart.reduce((s,i)=>s+i.price,0);
+        const cash = parseInt(document.getElementById('cash').value) || 0;
+        if(total === 0 || cash < total) return alert("金額不足");
+        const now = new Date();
+        const timeStr = (now.getMonth()+1).toString().padStart(2,'0') + '/' + now.getDate().toString().padStart(2,'0') + ' ' + now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+        sales.push({id: Date.now(), time: timeStr, items: [...cart], total: total});
+        alert(`会計完了！お釣り: ${cash - total}円`);
+        cart = []; document.getElementById('cash').value = "";
+        saveAndRender();
+    }
+
+
+    function deleteSale(id) {
+        if(!confirm('この売上履歴を削除しますか？')) return;
+        sales = sales.filter(s => s.id !== id);
+        saveAndRender();
+    }
+
+
+    function updateProductColor(index, colorClass) {
+        products[index].color = colorClass;
+        saveAndRender();
+    }
+
+
+    function toggleOldData() {
+        showAllHistory = !showAllHistory;
+        document.getElementById('old-daily-details').style.display = showAllHistory ? 'block' : 'none';
+        document.getElementById('load-more-btn').innerText = showAllHistory ? '閉じる' : '過去のデータを見る';
+    }
+
+
+    function render() {
+        const plist = document.getElementById('product-list');
+        if(plist) {
+            plist.innerHTML = products.map(p => 
+                `<button class="product-btn ${p.color}" onclick="cart.push({name:'${p.name}',price:${p.price}});render();">${p.name}<br>${p.price}円</button>`
+            ).join('');
+        }
+
+
+        document.getElementById('total-price').innerText = cart.reduce((s,i)=>s+i.price,0).toLocaleString();
+        document.getElementById('cart-items').innerText = cart.length ? "選択中: " + cart.map(i=>i.name).join(', ') : "カートは空です";
+
+
+        let dailyData = {};
+        sales.forEach(s => {
+            const date = s.time.split(' ')[0];
+            if (!dailyData[date]) dailyData[date] = { total: 0, items: {} };
+            dailyData[date].total += s.total;
+            s.items.forEach(i => { dailyData[date].items[i.name] = (dailyData[date].items[i.name] || 0) + 1; });
+        });
+        const sortedDates = Object.entries(dailyData).reverse();
+        const buildHtml = (list) => list.map(([date, data]) => `
+            <div class="daily-card">
+                <div class="daily-header"><span>${date}</span><span style="color:var(--danger);">${data.total.toLocaleString()}円</span></div>
+                ${Object.entries(data.items).map(([name, count]) => `<div class="daily-item"><span>${name}</span><span>${count}個</span></div>`).join('')}
+            </div>`).join('');
+
+
+        document.getElementById('daily-details').innerHTML = buildHtml(sortedDates.slice(0, 7)) || "データなし";
+        const moreBtn = document.getElementById('load-more-btn');
+        if (moreBtn) {
+            if (sortedDates.length > 7) {
+                moreBtn.style.display = 'block';
+                document.getElementById('old-daily-details').innerHTML = buildHtml(sortedDates.slice(7));
+            } else {
+                moreBtn.style.display = 'none';
+            }
+        }
+
+
+        document.getElementById('history-log').innerHTML = sales.slice(-10).reverse().map(s => `
+            <div class="history-card">
+                <button class="del-history-btn" onclick="deleteSale(${s.id})">取消</button>
+                <small>${s.time}</small><br>
+                ${s.items.map(i=>i.name).join(', ')}<br>
+                <strong>計 ${s.total.toLocaleString()}円</strong>
+            </div>`).join('');
+
+
+        document.getElementById('master-list').innerHTML = products.map((p,i)=>`
+            <div class="master-item">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>${p.name}</strong> (${p.price}円)
+                    <div>
+                        <button class="move-btn" onclick="moveItem(${i}, -1)">↑</button>
+                        <button class="move-btn" onclick="moveItem(${i}, 1)">↓</button>
+                    </div>
+                </div>
+                <div class="color-selector">
+                    ${colorList.map(c => `<div class="color-dot ${c} ${p.color===c?'active':''}" onclick="updateProductColor(${i}, '${c}')"></div>`).join('')}
+                    <button onclick="if(confirm('削除？')){products.splice(${i},1);saveAndRender();}" style="margin-left:auto;color:red;border:none;background:none;cursor:pointer;">削除</button>
+                </div>
+            </div>`).join('');
+        calc();
+    }
+
+
+    function calc() {
+        const t = cart.reduce((s,i)=>s+i.price,0);
+        const c = parseInt(document.getElementById('cash').value) || 0;
+        document.getElementById('change').innerText = (c - t > 0) ? (c - t).toLocaleString() : 0;
+    }
+
+
+    // 初回起動
+    loadData();
+    saveAndRender();
+</script>
+</body>
+</html>
